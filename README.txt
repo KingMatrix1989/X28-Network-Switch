@@ -66,4 +66,5 @@ EDITING AND TESTS
 Edit X28Switch.cs, close the tool, then double-click Start.cmd to rebuild.
 The Tests folder contains isolated mock-API tests; they do not contact a router.
 Run Tests\Run-tests.ps1 using Windows PowerShell 5.1.
-See TEST-REPORT.txt for the distinction between live and simulated checks.
+Local validation notes may be kept in TEST-REPORT.txt; this machine-specific
+report is excluded from Git. Test source files remain version-controlled.

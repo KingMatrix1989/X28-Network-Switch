@@ -1,0 +1,39 @@
+# Generated binaries and build output
+bin/
+obj/
+build/
+*.exe
+*.dll
+*.pdb
+
+# Local router settings and status (may contain encrypted credentials)
+settings.json
+last-check.json
+.env
+.env.*
+!.env.example
+secrets/
+*.pfx
+*.p12
+
+# Local validation reports, scratch files and packaged releases
+/TEST-REPORT.txt
+/work/
+/artifacts/
+TestResults/
+/X28-Network-Switch*.zip
+*.log
+*.tmp
+*.temp
+*.bak
+
+# Editor and OS state
+.vs/
+.vscode/
+*.user
+*.suo
+*.code-workspace
+*~
+Thumbs.db
+Desktop.ini
+.DS_Store
