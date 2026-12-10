@@ -39,3 +39,12 @@ About update
   and scope. It makes no claim of a confirmed firmware diagnosis.
 - Windows PowerShell compilation passed. Main-window and About-dialog layouts
   were rendered and visually inspected offline. API logic is unchanged.
+
+Selection highlight fix
+- User reported successful live tests of all three modes.
+- Fixed the MCI button being permanently styled as the primary selection.
+- Highlight now follows confirmed selection mode, independently of the host
+  operator in automatic mode; active buttons also include an (active) label.
+- Offline UI regression checks passed for automatic on both carriers, both
+  manual carriers, unregistered auto, unknown/missing state and busy controls.
+- Existing API tests passed. Automatic-on-Irancell layout visually inspected.

@@ -188,7 +188,6 @@ namespace X28Switch {
             ConfigureButton(connect,"Connect && check API",26,270,310,40); ConfigureButton(refresh,"Refresh status",350,270,304,40);
             current.SetBounds(26,332,628,42); current.Text = "Not connected to the router"; current.Font = new Font(Font,FontStyle.Bold); current.TextAlign = ContentAlignment.MiddleLeft; Controls.Add(current);
             ConfigureButton(mci,"MCI",26,390,208,52); ConfigureButton(irancell,"Irancell",246,390,198,52); ConfigureButton(automatic,"Automatic",456,390,198,52);
-            mci.BackColor = Color.FromArgb(22,83,155); mci.ForeColor = Color.White;
             AddLabel("Switching may briefly interrupt your internet. Automatic selection is controlled by the SIM and network.",26,449,628,38);
             message.SetBounds(26,491,628,66); message.TextAlign = ContentAlignment.TopLeft; Controls.Add(message);
             progress.SetBounds(26,560,628,5); progress.Style = ProgressBarStyle.Marquee; progress.Visible = false; Controls.Add(progress);
@@ -214,15 +213,25 @@ namespace X28Switch {
             busy=value; progress.Visible=value; connect.Enabled=!value; address.Enabled=username.Enabled=password.Enabled=remember.Enabled=!value;
             bool ready=!value && client != null && client.Authenticated;
             refresh.Enabled=mci.Enabled=irancell.Enabled=automatic.Enabled=ready;
-            mci.BackColor=ready ? Color.FromArgb(22,83,155) : SystemColors.Control;
-            mci.ForeColor=ready ? Color.White : SystemColors.GrayText;
+            UpdateSelectionButtons();
+        }
+        void UpdateSelectionButtons() {
+            StyleSelectionButton(mci, "MCI", last != null && last.Matches("43211"));
+            StyleSelectionButton(irancell, "Irancell", last != null && last.Matches("43235"));
+            StyleSelectionButton(automatic, "Automatic", last != null && last.Mode == 0);
+        }
+        void StyleSelectionButton(Button button, string label, bool selected) {
+            bool active = button.Enabled && selected;
+            button.BackColor = active ? Color.FromArgb(22,83,155) : SystemColors.Control;
+            button.ForeColor = active ? Color.White : button.Enabled ? SystemColors.ControlText : SystemColors.GrayText;
+            button.Text = active ? label + " (active)" : label;
         }
         void Say(string text,bool error) { message.Text=text; message.ForeColor=error ? Color.FromArgb(160,39,39) : Color.FromArgb(35,70,105); }
-        void ShowState(OperatorState state,string action) { last=state; current.Text=state.Description; details.Text=state.Raw; Settings.Proof(state,action); }
+        void ShowState(OperatorState state,string action) { last=state; current.Text=state.Description; details.Text=state.Raw; UpdateSelectionButtons(); Settings.Proof(state,action); }
         async Task Connect() {
             if (busy) return;
             if (username.Text.Trim()=="" || password.Text=="") { Say("Enter the router username and password.",true); return; }
-            SetBusy(true); Say("Signing in and checking the API. Network selection stays unchanged…",false); current.Text="Checking…";
+            last=null; SetBusy(true); Say("Signing in and checking the API. Network selection stays unchanged…",false); current.Text="Checking…";
             try {
                 if(client != null) client.Dispose(); client=new RouterClient(address.Text);
                 await client.Login(username.Text.Trim(),password.Text);
@@ -236,7 +245,7 @@ namespace X28Switch {
         async Task RefreshState() {
             if(busy || client==null) return; SetBusy(true); Say("Reading the current network status…",false);
             try { ShowState(await client.ReadState(),"refresh"); Say("Current status received from the router.",false); }
-            catch(Exception ex) { current.Text="Current status not confirmed"; Say(ex.Message,true); }
+            catch(Exception ex) { last=null; current.Text="Current status not confirmed"; Say(ex.Message,true); }
             finally { SetBusy(false); }
         }
         async Task Switch(string target) {
@@ -245,7 +254,7 @@ namespace X28Switch {
             try {
                 ShowState(await client.ReadState(),"before-selection");
                 if(last.Matches(target)) { Say("This selection is already active. No change command was sent.",false); return; }
-                attempted=true; current.Text="Switching network…";
+                attempted=true; last=null; current.Text="Switching network…";
                 Say("Sending the command once. Reconnecting may take a few minutes…",false);
                 string commandError="";
                 try { await client.Select(target); } catch(RouterException ex) { commandError=ex.Message; }
@@ -256,11 +265,11 @@ namespace X28Switch {
                         var state=await client.ReadState(); ShowState(state,"selection-verification");
                         failures=0;
                         if(state.Matches(target)) { confirmed=true; break; }
-                    } catch(RouterException) { if(!client.Authenticated || ++failures >= 2) break; }
+                    } catch(RouterException) { last=null; if(!client.Authenticated || ++failures >= 2) break; }
                 }
                 if(confirmed) Say("Selection confirmed by the router. Internet connectivity was not tested.",false);
                 else { current.Text="Requested selection not confirmed"; Say("No retry was sent. Refresh status, or choose Automatic to return to automatic selection. " + commandError,true); }
-            } catch(Exception ex) { Say(ex.Message + (attempted ? " The command will not be retried automatically." : " No change command was sent."),true); }
+            } catch(Exception ex) { last=null; Say(ex.Message + (attempted ? " The command will not be retried automatically." : " No change command was sent."),true); }
             finally { SetBusy(false); }
         }
     }
