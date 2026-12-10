@@ -11,15 +11,18 @@ $form.Opacity = 0
 $form.Show()
 $flags = [Reflection.BindingFlags]'Instance,NonPublic'
 $kind = $form.GetType()
-$buttons = @('mci','irancell','automatic') | ForEach-Object { $kind.GetField($_,$flags).GetValue($form) }
+$buttons = @('mci','irancell','rightel','automatic') | ForEach-Object { $kind.GetField($_,$flags).GetValue($form) }
 $update = $kind.GetMethod('UpdateSelectionButtons',$flags)
 $stateField = $kind.GetField('last',$flags)
 $blue = [Drawing.Color]::FromArgb(22,83,155).ToArgb()
 $cases = @(
     @{ Raw="+COPS: 0,2,'43235',7"; Active='Automatic (active)' },
     @{ Raw="+COPS: 0,2,'43211',13"; Active='Automatic (active)' },
+    @{ Raw="+COPS: 0,2,'43220',7"; Active='Automatic (active)' },
     @{ Raw="+COPS: 1,2,'43211',13"; Active='MCI (active)' },
     @{ Raw="+COPS: 1,2,'43235',7"; Active='Irancell (active)' },
+    @{ Raw="+COPS: 1,2,'43220',7"; Active='Rightel (active)' },
+    @{ Raw="+COPS: 1,0,'RighTel',7"; Active='Rightel (active)' },
     @{ Raw='+COPS: 0'; Active='Automatic (active)' },
     @{ Raw="+COPS: 4,2,'43211',13"; Active=$null },
     @{ Raw=$null; Active=$null }
@@ -39,5 +42,5 @@ try {
     foreach ($button in $buttons) { $button.Enabled = $false }
     $update.Invoke($form,@()) | Out-Null
     if (@($buttons | Where-Object { $_.BackColor.ToArgb() -eq $blue }).Count -ne 0) { throw 'Busy controls must not show an active highlight.' }
-    Write-Output 'PASS: automatic on either carrier, both manual carriers, unregistered auto, unknown mode, missing state, busy controls.'
+    Write-Output 'PASS: automatic on all three carriers, all manual carriers, Rightel name parsing, unregistered auto, unknown mode, missing state, busy controls.'
 } finally { $form.Dispose() }

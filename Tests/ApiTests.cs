@@ -34,6 +34,12 @@ public static class ApiTests {
     public static async System.Threading.Tasks.Task<string> Run() {
         var cases=new []{"+COPS: 1,2,'43211',13\r\nOK","+COPS: 1,2,\"43211\",7\r\nOK","+COPS: 1,0,\"MCI\",7\r\nOK"};
         foreach(var raw in cases) Assert(X28Switch.OperatorState.Parse(raw).Matches("43211"),"MCI parsing");
+        foreach(var raw in new []{"+COPS: 1,2,'43220',7", "+COPS: 1,0,\"RighTel\",7"}) {
+            var rightel=X28Switch.OperatorState.Parse(raw);
+            Assert(rightel.Name=="Rightel" && rightel.Matches("43220"),"Rightel numeric/name parsing");
+            Assert(!rightel.Matches("43211") && !rightel.Matches("43235"),"Rightel distinct from other carriers");
+        }
+        Assert(!X28Switch.OperatorState.Parse("+COPS: 0,2,'43220',7").Matches("43220"),"automatic Rightel is not manual");
         Assert(X28Switch.OperatorState.Parse("+COPS: 0,2,\"43235\",7").Matches("auto"),"auto parsing");
         Assert(!X28Switch.OperatorState.Parse("+COPS: 0").Matches("auto"),"unregistered auto not success");
         Assert(!X28Switch.OperatorState.Parse("+COPS: 4,2,'43211',13").Matches("43211"),"fallback mode not manual");
@@ -42,15 +48,16 @@ public static class ApiTests {
         }
         var mock=new Mock(); using(var client=new X28Switch.RouterClient("http://192.168.70.1",mock)) {
             await client.Login("admin","test-password"); var state=await client.ReadState(); Assert(state.Matches("43211"),"read-only workflow"); Assert(mock.Commands.Count==1 && mock.Commands[0]=="AT+COPS?","no mutation at login");
-            await client.Select("43211");await client.Select("43235");await client.Select("auto");
-            Assert(mock.Commands[1]=="AT+COPS=1,2,\"43211\"" && mock.Commands[2]=="AT+COPS=1,2,\"43235\"" && mock.Commands[3]=="AT+COPS=0","three exact commands");
+            await client.Select("43211");await client.Select("43235");await client.Select("43220");await client.Select("auto");
+            Assert(mock.Commands[1]=="AT+COPS=1,2,\"43211\"" && mock.Commands[2]=="AT+COPS=1,2,\"43235\"" && mock.Commands[3]=="AT+COPS=1,2,\"43220\"" && mock.Commands[4]=="AT+COPS=0","four exact commands");
             mock.Fail="at";await ExpectedError(async delegate{await client.ReadState();});
+            await ExpectedError(async delegate{await client.Select("43220");});
             mock.Fail="lost";int before=mock.Commands.Count;await ExpectedError(async delegate{await client.Select("43235");});Assert(mock.Commands.Count==before+1,"uncertain mutation not replayed");
             mock.Fail="malformed";await ExpectedError(async delegate{await client.ReadState();});
             mock.Fail="expired";await ExpectedError(async delegate{await client.ReadState();});Assert(!client.Authenticated,"expired session disabled");
         }
         mock=new Mock{Fail="login"};using(var client=new X28Switch.RouterClient("http://192.168.70.1",mock)) {await ExpectedError(async delegate{await client.Login("admin","test-password");});Assert(!client.Authenticated,"failed login disabled");Assert(mock.Commands.Count==0,"no AT after failed login");}
         mock=new Mock{Fail="locked"};using(var client=new X28Switch.RouterClient("http://192.168.70.1",mock)) {await ExpectedError(async delegate{await client.Login("admin","test-password");});Assert(!client.Authenticated,"active lockout respected");}
-        return "PASS: parsing; private-address validation; challenge authentication; token/session propagation; read-only connection; all three command payloads; AT error; invalid JSON; session expiry; failed login; elapsed lockout interpretation.";
+        return "PASS: parsing including Rightel; private-address validation; challenge authentication; token/session propagation; read-only connection; all four command payloads; Rightel rejection; AT error; invalid JSON; session expiry; failed login; elapsed lockout interpretation.";
     }
 }

@@ -6,7 +6,7 @@ QUICK START
 2. Connect this PC to the router by Wi-Fi or Ethernet.
 3. Double-click Start.cmd.
 4. Enter the ROUTER username and password, then click Connect & check API.
-5. Choose MCI, Irancell, or Automatic.
+5. Choose MCI, Irancell, Rightel, or Automatic.
 
 The About button explains the observed Shatel/X28 switching problem, why this
 tool was created, how the workaround works, and its scope and limitations.
@@ -20,8 +20,14 @@ then launches a native window. No permanent execution-policy change is made.
 NETWORK SELECTION
 MCI:        AT+COPS=1,2,"43211"
 Irancell:   AT+COPS=1,2,"43235"
+Rightel:    AT+COPS=1,2,"43220"
 Automatic:  AT+COPS=0
 Status:     AT+COPS?
+
+Rightel uses MCC 432 / MNC 20, as listed in ITU Operational Bulletin 1260:
+https://www.itu.int/dms_pub/itu-t/opb/sp/T-SP-OB.1260-2023-OAS-PDF-E.pdf#page=9
+Rightel commands, response parsing and UI states have been tested with simulated
+responses. A live Rightel connection has not been verified in this location.
 
 Switching may interrupt internet service. Stay connected to the router LAN.
 Automatic selection does not guarantee a particular operator; the SIM and
@@ -66,5 +72,6 @@ EDITING AND TESTS
 Edit X28Switch.cs, close the tool, then double-click Start.cmd to rebuild.
 The Tests folder contains isolated mock-API tests; they do not contact a router.
 Run Tests\Run-tests.ps1 using Windows PowerShell 5.1.
+Run Tests\UI-Regression.ps1 with Windows PowerShell 5.1 -STA for UI state checks.
 Local validation notes may be kept in TEST-REPORT.txt; this machine-specific
 report is excluded from Git. Test source files remain version-controlled.

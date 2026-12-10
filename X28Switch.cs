@@ -24,11 +24,12 @@ namespace X28Switch {
         public string Name { get {
             if (Operator == "43211" || Operator.IndexOf("MCI", StringComparison.OrdinalIgnoreCase) >= 0) return "MCI (Hamrah-e Aval)";
             if (Operator == "43235" || Operator.IndexOf("Irancell", StringComparison.OrdinalIgnoreCase) >= 0) return "Irancell";
+            if (Operator == "43220" || Operator.IndexOf("Rightel", StringComparison.OrdinalIgnoreCase) >= 0) return "Rightel";
             return string.IsNullOrEmpty(Operator) ? "Network registration not confirmed" : Operator;
         }}
         public bool Matches(string target) {
             if (target == "auto") return Mode == 0 && !string.IsNullOrEmpty(Operator);
-            return Mode == 1 && (Operator == target || (target == "43211" && Name.Contains("MCI")) || (target == "43235" && Name.Contains("Irancell")));
+            return Mode == 1 && (Operator == target || (target == "43211" && Name.Contains("MCI")) || (target == "43235" && Name.Contains("Irancell")) || (target == "43220" && Name == "Rightel"));
         }
         public string Description { get { return Name + "   |   " + (Mode == 0 ? "Automatic" : Mode == 1 ? "Manual selection" : "Mode " + Mode); } }
     }
@@ -115,7 +116,7 @@ namespace X28Switch {
         public async Task Select(string target) {
             string command;
             if (target == "auto") command = "AT+COPS=0";
-            else if (target == "43211" || target == "43235") command = "AT+COPS=1,2,\"" + target + "\"";
+            else if (target == "43211" || target == "43235" || target == "43220") command = "AT+COPS=1,2,\"" + target + "\"";
             else throw new ArgumentException("Unsupported operator");
             var raw = await SendAT(command, true);
             if (!Regex.IsMatch(raw, @"(?im)^\s*OK\s*$")) throw new RouterException("No OK confirmation was received. Check the actual network status.");
@@ -157,9 +158,9 @@ namespace X28Switch {
                 Text = "THE PROBLEM\r\n" +
                     "In our tests, host-network changes requested through Shatel Mobile did not take effect while the SIM was in a ZLT X28. The same process worked when the SIM was moved to a phone. Moving the SIM each time was impractical.\r\n\r\n" +
                     "THE WORKAROUND\r\n" +
-                    "Direct AT network-selection commands worked on this router. This tool makes them available as MCI, Irancell and Automatic buttons, without opening the router panel or moving the SIM. It sends the request through the router's local API, then reads the actual network selection to check the result.\r\n\r\n" +
+                    "Direct AT network-selection commands worked on this router. This tool offers MCI, Irancell, Rightel and Automatic buttons, without opening the router panel or moving the SIM. It sends the request through the router's local API, then reads the actual network selection to check the result.\r\n\r\n" +
                     "WHAT TO EXPECT\r\n" +
-                    "This is a practical workaround, not a confirmed diagnosis or a firmware fix. The API was verified on this X28 with firmware 1.5.0. Network availability and SIM permissions still apply, and switching may briefly interrupt internet service. Automatic selection lets the SIM and network choose the operator."
+                    "This is a practical workaround, not a confirmed diagnosis or a firmware fix. The API was verified on this X28 with firmware 1.5.0. Rightel support has been tested with simulated responses; a live Rightel connection has not been verified. Network availability and SIM permissions still apply. Switching may interrupt internet service. Automatic selection lets the SIM and network choose the operator."
             };
             Controls.Add(body);
             var close = new Button { Text = "Close", Bounds = new Rectangle(510,522,104,36), DialogResult = DialogResult.OK };
@@ -169,7 +170,7 @@ namespace X28Switch {
     public class MainForm : Form {
         TextBox address = new TextBox(), username = new TextBox(), password = new TextBox(), details = new TextBox();
         CheckBox remember = new CheckBox(); Button connect = new Button(), refresh = new Button();
-        Button mci = new Button(), irancell = new Button(), automatic = new Button();
+        Button mci = new Button(), irancell = new Button(), rightel = new Button(), automatic = new Button();
         Label current = new Label(), message = new Label(); ProgressBar progress = new ProgressBar();
         RouterClient client; bool busy; OperatorState last;
         public MainForm() {
@@ -187,7 +188,8 @@ namespace X28Switch {
             remember.Text = "Remember password (encrypted for this Windows account)"; remember.SetBounds(26,228,628,28); Controls.Add(remember);
             ConfigureButton(connect,"Connect && check API",26,270,310,40); ConfigureButton(refresh,"Refresh status",350,270,304,40);
             current.SetBounds(26,332,628,42); current.Text = "Not connected to the router"; current.Font = new Font(Font,FontStyle.Bold); current.TextAlign = ContentAlignment.MiddleLeft; Controls.Add(current);
-            ConfigureButton(mci,"MCI",26,390,208,52); ConfigureButton(irancell,"Irancell",246,390,198,52); ConfigureButton(automatic,"Automatic",456,390,198,52);
+            ConfigureButton(mci,"MCI",26,390,148,52); ConfigureButton(irancell,"Irancell",186,390,148,52);
+            ConfigureButton(rightel,"Rightel",346,390,148,52); ConfigureButton(automatic,"Automatic",506,390,148,52);
             AddLabel("Switching may briefly interrupt your internet. Automatic selection is controlled by the SIM and network.",26,449,628,38);
             message.SetBounds(26,491,628,66); message.TextAlign = ContentAlignment.TopLeft; Controls.Add(message);
             progress.SetBounds(26,560,628,5); progress.Style = ProgressBarStyle.Marquee; progress.Visible = false; Controls.Add(progress);
@@ -198,6 +200,7 @@ namespace X28Switch {
             password.Text = Settings.Password(settings); remember.Checked = password.Text.Length > 0;
             connect.Click += async delegate { await Connect(); }; refresh.Click += async delegate { await RefreshState(); };
             mci.Click += async delegate { await Switch("43211"); }; irancell.Click += async delegate { await Switch("43235"); }; automatic.Click += async delegate { await Switch("auto"); };
+            rightel.Click += async delegate { await Switch("43220"); };
             remember.CheckedChanged += delegate { if (!remember.Checked) { try { Settings.Save(address.Text,username.Text,"",false); } catch { } } };
             FormClosing += delegate(object sender, FormClosingEventArgs e) {
                 if (busy) { e.Cancel = true; Say("An operation is still running. Please wait before closing this window.",true); }
@@ -212,12 +215,13 @@ namespace X28Switch {
         void SetBusy(bool value) {
             busy=value; progress.Visible=value; connect.Enabled=!value; address.Enabled=username.Enabled=password.Enabled=remember.Enabled=!value;
             bool ready=!value && client != null && client.Authenticated;
-            refresh.Enabled=mci.Enabled=irancell.Enabled=automatic.Enabled=ready;
+            refresh.Enabled=mci.Enabled=irancell.Enabled=rightel.Enabled=automatic.Enabled=ready;
             UpdateSelectionButtons();
         }
         void UpdateSelectionButtons() {
             StyleSelectionButton(mci, "MCI", last != null && last.Matches("43211"));
             StyleSelectionButton(irancell, "Irancell", last != null && last.Matches("43235"));
+            StyleSelectionButton(rightel, "Rightel", last != null && last.Matches("43220"));
             StyleSelectionButton(automatic, "Automatic", last != null && last.Mode == 0);
         }
         void StyleSelectionButton(Button button, string label, bool selected) {
